@@ -1,0 +1,453 @@
+import React, { useContext, useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AuthContext } from '../../context/AuthContext';
+import axios from 'axios';
+import { Toast } from 'primereact/toast';
+import UserDashboardLayout from '../../components/UserDashboardLayout';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
+const Profile = () => {
+  const { user, logout, login } = useContext(AuthContext);
+  const navigate = useNavigate();
+  const toast = useRef(null);
+  const [activeTab, setActiveTab] = useState('personal');
+  const [loading, setLoading] = useState(false);
+  const [passwordLoading, setPasswordLoading] = useState(false);
+
+  // Form state
+  const [formData, setFormData] = useState({
+    fullName: user?.full_name || '',
+    email: user?.email || '',
+    phone: user?.phone || '',
+    country: user?.country || '',
+    streetAddress: user?.street_address || '',
+  });
+
+  // Password form state
+  const [passwordData, setPasswordData] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+
+  // Update form data when user changes
+  useEffect(() => {
+    if (user) {
+      setFormData({
+        fullName: user.full_name || '',
+        email: user.email || '',
+        phone: user.phone || '',
+        country: user.country || '',
+        streetAddress: user.street_address || '',
+      });
+    }
+  }, [user]);
+
+  // Fetch latest profile data on component mount
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) return;
+
+        const response = await axios.get(`${API_URL}/user/profile`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (response.data.user) {
+          login(response.data.user);
+        }
+      } catch (error) {
+        console.error('Error fetching profile:', error);
+      }
+    };
+
+    fetchProfile();
+  }, []);
+
+  const handleLogout = () => {
+    logout();
+    localStorage.removeItem('token');
+    navigate('/');
+  };
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handlePasswordChange = (e) => {
+    const { name, value } = e.target;
+    setPasswordData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleSaveChanges = async () => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const response = await axios.put(
+        `${API_URL}/user/profile`,
+        {
+          full_name: formData.fullName,
+          phone: formData.phone,
+          country: formData.country,
+          street_address: formData.streetAddress,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (response.data.user) {
+        login(response.data.user);
+      }
+
+      toast.current.show({
+        severity: 'success',
+        summary: 'Success',
+        detail: 'Profile updated successfully!',
+        life: 3000,
+      });
+    } catch (error) {
+      console.error('Error updating profile:', error);
+      toast.current.show({
+        severity: 'error',
+        summary: 'Error',
+        detail: error.response?.data?.error || 'Failed to update profile',
+        life: 3000,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSavePassword = async () => {
+    if (passwordData.newPassword !== passwordData.confirmPassword) {
+      toast.current.show({
+        severity: 'error',
+        summary: 'Error',
+        detail: 'New passwords do not match',
+        life: 3000,
+      });
+      return;
+    }
+
+    if (passwordData.newPassword.length < 8) {
+      toast.current.show({
+        severity: 'error',
+        summary: 'Error',
+        detail: 'Password must be at least 8 characters long',
+        life: 3000,
+      });
+      return;
+    }
+
+    setPasswordLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      await axios.put(
+        `${API_URL}/user/password`,
+        {
+          currentPassword: passwordData.currentPassword,
+          newPassword: passwordData.newPassword,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      toast.current.show({
+        severity: 'success',
+        summary: 'Success',
+        detail: 'Password updated successfully!',
+        life: 3000,
+      });
+
+      setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (error) {
+      console.error('Error updating password:', error);
+      toast.current.show({
+        severity: 'error',
+        summary: 'Error',
+        detail: error.response?.data?.error || 'Failed to update password',
+        life: 3000,
+      });
+    } finally {
+      setPasswordLoading(false);
+    }
+  };
+
+  return (
+    <UserDashboardLayout>
+      <Toast ref={toast} />
+
+      {/* Profile Photo Section */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center overflow-hidden border-4 border-white shadow-lg">
+              <span className="text-2xl font-bold text-white">
+                {user?.full_name?.charAt(0)?.toUpperCase() || 'A'}
+              </span>
+            </div>
+            <div>
+              <h3 className="font-semibold text-gray-900">{user?.full_name || 'User'}</h3>
+              <p className="text-sm text-gray-500">
+                Update your photo. It will be displayed on your public profile.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <button className="px-6 py-2.5 border border-gray-300 rounded-full text-gray-600 text-sm font-medium hover:bg-gray-50 transition-colors">
+              Delete
+            </button>
+            <button className="px-6 py-2.5 bg-[#3b82f6] rounded-full text-white text-sm font-medium hover:bg-[#2563eb] transition-colors">
+              Upload...
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Links Row */}
+      <div
+        onClick={() => navigate('/dashboard/custom-packages')}
+        className="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 flex items-center justify-between cursor-pointer hover:border-blue-300 hover:shadow-md transition-all group"
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-sm">
+            <i className="pi pi-box text-white text-sm"></i>
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-gray-800">Custom Packages</p>
+            <p className="text-xs text-gray-400">View packages assigned to your account</p>
+          </div>
+        </div>
+        <i className="pi pi-arrow-right text-gray-300 group-hover:text-blue-500 group-hover:translate-x-1 transition-all text-sm"></i>
+      </div>
+
+      {/* Form Section */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+        {/* Tabs */}
+        <div className="px-6 border-b border-gray-100">
+          <div className="flex gap-8">
+            <button
+              onClick={() => setActiveTab('personal')}
+              className={`py-4 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'personal'
+                  ? 'border-blue-600 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Personal Info
+            </button>
+            <button
+              onClick={() => setActiveTab('security')}
+              className={`py-4 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'security'
+                  ? 'border-blue-600 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Password &amp; Security
+            </button>
+          </div>
+        </div>
+
+        {/* Tab Content */}
+        <div className="p-6">
+          {activeTab === 'personal' ? (
+            <div className="space-y-6">
+              {/* Full Name & Email */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Full Name</label>
+                  <input
+                    type="text"
+                    name="fullName"
+                    value={formData.fullName}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    placeholder="Enter your full name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Email Address</label>
+                  <input
+                    type="email"
+                    name="email"
+                    value={formData.email}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors bg-gray-50"
+                    placeholder="Enter your email"
+                    readOnly
+                  />
+                </div>
+              </div>
+
+              {/* Phone & Country */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Phone Number</label>
+                  <input
+                    type="tel"
+                    name="phone"
+                    value={formData.phone}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    placeholder="Enter your phone number"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Country</label>
+                  <div className="relative">
+                    <select
+                      name="country"
+                      value={formData.country}
+                      onChange={handleInputChange}
+                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors appearance-none bg-white"
+                    >
+                      <option value="United States">United States</option>
+                      <option value="Bangladesh">Bangladesh</option>
+                      <option value="United Kingdom">United Kingdom</option>
+                      <option value="Canada">Canada</option>
+                      <option value="Australia">Australia</option>
+                      <option value="Germany">Germany</option>
+                      <option value="France">France</option>
+                      <option value="India">India</option>
+                    </select>
+                    <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+                      <i className="pi pi-chevron-down text-gray-400"></i>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Street Address */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Street Address</label>
+                <input
+                  type="text"
+                  name="streetAddress"
+                  value={formData.streetAddress}
+                  onChange={handleInputChange}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                  placeholder="Enter your street address"
+                />
+              </div>
+
+              <div className="border-t border-gray-200 pt-6 mt-6">
+                <div className="flex justify-end gap-4">
+                  <button
+                    onClick={() =>
+                      setFormData({
+                        fullName: user?.full_name || '',
+                        email: user?.email || '',
+                        phone: user?.phone || '',
+                        country: user?.country || '',
+                        streetAddress: user?.street_address || '',
+                      })
+                    }
+                    disabled={loading}
+                    className="px-6 py-2.5 text-gray-600 text-sm font-medium hover:bg-gray-100 rounded-full transition-colors disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSaveChanges}
+                    disabled={loading}
+                    className="px-6 py-2.5 bg-[#3b82f6] text-white text-sm font-medium rounded-full hover:bg-[#2563eb] transition-colors disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {loading && <i className="pi pi-spinner pi-spin"></i>}
+                    {loading ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {/* Current Password */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Current Password</label>
+                <input
+                  type="password"
+                  name="currentPassword"
+                  value={passwordData.currentPassword}
+                  onChange={handlePasswordChange}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                  placeholder="Enter your current password"
+                />
+              </div>
+
+              {/* New Password & Confirm */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">New Password</label>
+                  <input
+                    type="password"
+                    name="newPassword"
+                    value={passwordData.newPassword}
+                    onChange={handlePasswordChange}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    placeholder="Enter new password"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Confirm New Password</label>
+                  <input
+                    type="password"
+                    name="confirmPassword"
+                    value={passwordData.confirmPassword}
+                    onChange={handlePasswordChange}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    placeholder="Confirm new password"
+                  />
+                </div>
+              </div>
+
+              {/* Password Requirements */}
+              <div className="bg-gray-50 rounded-lg p-4">
+                <h4 className="text-sm font-medium text-gray-700 mb-2">Password Requirements:</h4>
+                <ul className="text-sm text-gray-500 space-y-1">
+                  {[
+                    'At least 8 characters long',
+                    'Contains at least one uppercase letter',
+                    'Contains at least one number',
+                    'Contains at least one special character',
+                  ].map((req) => (
+                    <li key={req} className="flex items-center gap-2">
+                      <i className="pi pi-check-circle text-green-500"></i>
+                      {req}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="border-t border-gray-200 pt-6 mt-6">
+                <div className="flex justify-end gap-4">
+                  <button
+                    onClick={() =>
+                      setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' })
+                    }
+                    disabled={passwordLoading}
+                    className="px-6 py-2.5 text-gray-600 text-sm font-medium hover:bg-gray-100 rounded-full transition-colors disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSavePassword}
+                    disabled={passwordLoading}
+                    className="px-6 py-2.5 bg-[#3b82f6] text-white text-sm font-medium rounded-full hover:bg-[#2563eb] transition-colors disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {passwordLoading && <i className="pi pi-spinner pi-spin"></i>}
+                    {passwordLoading ? 'Updating...' : 'Update Password'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </UserDashboardLayout>
+  );
+};
+
+export default Profile;
